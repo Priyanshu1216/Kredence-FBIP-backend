@@ -41,7 +41,7 @@ def extract_deep_details(lead_item):
 
     if not restaurant_url:
         data["zomato_url"] = restaurant_url
-    return b_name, data, fallback_map
+        return b_name, data, fallback_map
 
     try:
         time.sleep(random.uniform(1.0, 2.2))
@@ -167,14 +167,21 @@ def run_cloud_zomato():
     """)
     conn.commit()
 
-    cur.execute("UPDATE zones SET status = 'pending' WHERE status = 'completed' AND COALESCE(leads_found, 0) = 0;"); conn.commit()
-    # Atomic Zone Lock: Parallel runners aapas me kabhi ek zone nahi uthayenge
+    # Reset stuck 'processing' zones older than 45 mins
+    cur.execute("UPDATE zones SET status = 'pending' WHERE status = 'processing' AND updated_at < NOW() - INTERVAL '45 minutes';")
+    # If all pending zones are finished, start a fresh cycle across all cities
+    cur.execute("SELECT COUNT(*) FROM zones WHERE status = 'pending';")
+    if (cur.fetchone()[0] or 0) == 0:
+        cur.execute("UPDATE zones SET status = 'pending';")
+    conn.commit()
+
+    # Atomic Zone Lock: Rotate across ALL cities & oldest-scanned zones fairly
     cur.execute("""
         WITH claimed AS (
             SELECT id
             FROM zones
             WHERE status = 'pending'
-            ORDER BY id ASC
+            ORDER BY updated_at ASC NULLS FIRST, RANDOM()
             LIMIT %s
             FOR UPDATE SKIP LOCKED
         )

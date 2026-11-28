@@ -363,6 +363,11 @@ def get_dashboard_data(user_id: int):
         conn.close()
         raise HTTPException(status_code=404, detail="User not found")
 
+    try:
+        cursor.execute("ALTER TABLE unlocked_leads ADD COLUMN IF NOT EXISTS unlocked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+        conn.commit()
+    except Exception:
+        conn.rollback()
     cursor.execute("SELECT lead_id FROM unlocked_leads WHERE user_id=?", (user_id,))
     unlocked_ids = [row["lead_id"] for row in cursor.fetchall()]
 
@@ -412,7 +417,29 @@ def get_dashboard_data(user_id: int):
         leads_data.append(lead)
 
     conn.close()
-    return {"credits_left": user["credits"], "leads": leads_data}
+    today = datetime.utcnow().date()
+    day_counts = {}
+    try:
+        cursor.execute(
+            "SELECT DATE(unlocked_at) AS d, COUNT(*) AS cnt FROM unlocked_leads WHERE user_id=? AND unlocked_at >= ? GROUP BY DATE(unlocked_at)",
+            (user_id, str(today - timedelta(days=6)))
+        )
+        for r in cursor.fetchall():
+            d_key = str(r["d"] if isinstance(r, dict) else r[0])[:10]
+            c_val = int((r["cnt"] if isinstance(r, dict) else r[1]) or 0)
+            day_counts[d_key] = c_val
+    except Exception:
+        pass
+
+    live_chart = []
+    for offset in range(6, -1, -1):
+        dt = today - timedelta(days=offset)
+        live_chart.append({
+            "name": dt.strftime("%a"),
+            "unlocks": day_counts.get(str(dt), 0)
+        })
+
+    return {"credits_left": user["credits"], "leads": leads_data, "chart_data": live_chart}
 
 @app.post("/api/unlock")
 @limiter.limit("5/minute")
