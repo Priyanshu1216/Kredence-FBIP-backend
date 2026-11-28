@@ -563,6 +563,39 @@ def payment_success(req: PaymentSuccessRequest):
     return {"status": "success", "message": f"{req.credits_to_add} Credits added! Validity extended to 90 days."}
 
 # ================= AUTHENTICATION APIs =================
+
+class GoogleAuthRequest(BaseModel):
+    email: str
+    name: str = ""
+    google_uid: str = ""
+
+@app.post("/api/auth/google")
+def google_auth(req: GoogleAuthRequest):
+    email_clean = (req.email or "").strip().lower()
+    if not email_clean or "@" not in email_clean:
+        raise HTTPException(status_code=400, detail="Valid Google email required.")
+    conn = pg_compat.connect("oredial.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, credits FROM users WHERE LOWER(email)=?", (email_clean,))
+    existing = cursor.fetchone()
+    if existing:
+        uid = existing["id"] if isinstance(existing, dict) else existing[0]
+        creds = existing["credits"] if isinstance(existing, dict) else existing[1]
+        conn.close()
+        return {"status": "success", "user_id": uid, "credits": creds, "is_new": False}
+
+    expiry_date = (datetime.now() + timedelta(days=90)).strftime('%Y-%m-%d %H:%M:%S')
+    dummy_pw = hash_password(req.google_uid or str(uuid.uuid4()))
+    cursor.execute(
+        "INSERT INTO users (email, password, credits, credit_expiry) VALUES (?, ?, ?, ?) RETURNING id",
+        (email_clean, dummy_pw, 5.0, expiry_date)
+    )
+    row = cursor.fetchone()
+    user_id = row["id"] if isinstance(row, dict) else (row[0] if row else cursor.lastrowid)
+    conn.commit()
+    conn.close()
+    return {"status": "success", "user_id": user_id, "credits": 5.0, "is_new": True}
+
 otp_storage = {}
 @app.post("/api/auth/signup-request")
 def signup_request(req: SignupInitRequest):
