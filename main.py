@@ -564,6 +564,39 @@ def payment_success(req: PaymentSuccessRequest):
 
 # ================= AUTHENTICATION APIs =================
 
+class FirebaseSyncRequest(BaseModel):
+    identifier: str
+    provider: str = "firebase"
+    uid: str = ""
+
+@app.post("/api/auth/firebase-sync")
+def firebase_sync(req: FirebaseSyncRequest):
+    ident = (req.identifier or "").strip().lower()
+    if not ident:
+        raise HTTPException(status_code=400, detail="Verified email or phone required.")
+    conn = pg_compat.connect("oredial.db")
+    cursor = conn.cursor()
+    cursor.execute("SELECT id, credits FROM users WHERE LOWER(email)=?", (ident,))
+    existing = cursor.fetchone()
+    if existing:
+        uid = existing["id"] if isinstance(existing, dict) else existing[0]
+        creds = existing["credits"] if isinstance(existing, dict) else existing[1]
+        conn.close()
+        return {"status": "success", "user_id": uid, "credits": creds}
+
+    expiry_date = (datetime.now() + timedelta(days=90)).strftime('%Y-%m-%d %H:%M:%S')
+    dummy_pw = hash_password(req.uid or str(uuid.uuid4()))
+    cursor.execute(
+        "INSERT INTO users (email, password, credits, credit_expiry) VALUES (?, ?, ?, ?) RETURNING id",
+        (ident, dummy_pw, 5.0, expiry_date)
+    )
+    row = cursor.fetchone()
+    user_id = row["id"] if isinstance(row, dict) else (row[0] if row else cursor.lastrowid)
+    conn.commit()
+    conn.close()
+    return {"status": "success", "user_id": user_id, "credits": 5.0}
+
+
 class GoogleAuthRequest(BaseModel):
     email: str
     name: str = ""
@@ -609,7 +642,7 @@ def signup_request(req: SignupInitRequest):
     conn.close()
     generated_otp = str(random.randint(100000, 999999))
     otp_storage[req.identifier] = {"otp": generated_otp, "password": hash_password(req.password)}
-    return {"status": "success", "message": "OTP sent.", "debug_otp": generated_otp}
+    return {"status": "success", "message": "OTP sent."}
 
 @app.post("/api/auth/verify-otp")
 def verify_otp(req: OtpVerifyRequest):
