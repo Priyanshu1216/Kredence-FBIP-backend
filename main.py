@@ -720,7 +720,7 @@ def get_city_counts():
     counts["Noida / Greater Noida"] = noida_total
     counts["Haryana"] = haryana_total
         
-    cursor.execute("SELECT COUNT(*) FROM leads WHERE status IN ('Active', 'enriched', 'raw')")
+    cursor.execute("SELECT COUNT(*) FROM leads")
     tot_row = cursor.fetchone()
     exact_total = int((tot_row["count"] if isinstance(tot_row, dict) else tot_row[0]) or 0)
     conn.close()
