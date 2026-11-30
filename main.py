@@ -443,37 +443,49 @@ def get_dashboard_data(user_id: int):
     return {"credits_left": user["credits"], "leads": leads_data, "chart_data": live_chart}
 
 @app.post("/api/unlock")
-@limiter.limit("5/minute")
+@limiter.limit("30/minute")
 def unlock_lead(request: Request, req: UnlockRequest):
     conn = pg_compat.connect("oredial.db")
     cursor = conn.cursor()
     try:
-        cursor.execute("SELECT * FROM unlocked_leads WHERE user_id=? AND lead_id=?", (req.user_id, req.lead_id))
-        if cursor.fetchone(): return {"status": "already_unlocked", "message": "Lead was already downloaded. 0 credits deducted."}
+        cursor.execute("SELECT id FROM unlocked_leads WHERE user_id=? AND lead_id=?", (req.user_id, req.lead_id))
+        if cursor.fetchone():
+            return {"status": "already_unlocked", "message": "Lead was already downloaded. 0 credits deducted."}
 
-        cursor.execute("SELECT has_whatsapp, instagram, facebook FROM leads WHERE id=?", (req.lead_id,))
+        cursor.execute("SELECT has_whatsapp, instagram, facebook, phone FROM leads WHERE id=?", (req.lead_id,))
         lead_data = cursor.fetchone()
-        if not lead_data: raise HTTPException(status_code=404, detail="Lead not found")
-        
-        hw, ig, fb = lead_data
-        actual_cost = calculate_lead_price(hw, ig, fb) # 🚀 Dynamic Cost Deduction
+        if not lead_data:
+            raise HTTPException(status_code=404, detail="Lead not found")
+
+        if isinstance(lead_data, dict):
+            hw = lead_data.get("has_whatsapp", 0)
+            ig = lead_data.get("instagram", "")
+            fb = lead_data.get("facebook", "")
+            phone = lead_data.get("phone", "NOT_FOUND")
+        else:
+            hw, ig, fb, phone = lead_data[0], lead_data[1], lead_data[2], lead_data[3]
+
+        actual_cost = float(calculate_lead_price(hw, ig, fb))
 
         cursor.execute("SELECT credits FROM users WHERE id=?", (req.user_id,))
         user = cursor.fetchone()
-        if not user or user[0] < actual_cost: raise HTTPException(status_code=400, detail="Not enough credits! Please top up.")
+        user_credits = float(user["credits"] if isinstance(user, dict) else user[0]) if user else 0.0
+        if not user or user_credits < actual_cost:
+            raise HTTPException(status_code=400, detail="Not enough credits! Please top up.")
 
         cursor.execute("UPDATE users SET credits = credits - ? WHERE id=?", (actual_cost, req.user_id))
         cursor.execute("INSERT INTO unlocked_leads (user_id, lead_id) VALUES (?, ?)", (req.user_id, req.lead_id))
 
-        cursor.execute("SELECT phone FROM leads WHERE id=?", (req.lead_id,))
-        phone_row = cursor.fetchone()
-        phone = phone_row[0] if phone_row else "NOT_FOUND"
-
         conn.commit()
-        return {"status": "success", "message": f"Lead unlocked! {actual_cost} credits deducted.", "phone": phone}
-    except Exception as e: conn.rollback(); raise HTTPException(status_code=500, detail="System Error")
-    finally: conn.close()
-
+        return {"status": "success", "message": f"Lead unlocked! {actual_cost} credits deducted.", "phone": phone or "NOT_FOUND"}
+    except HTTPException:
+        conn.rollback()
+        raise
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=f"Unlock error: {str(e)}")
+    finally:
+        conn.close()
 @app.delete("/api/vault/remove/{user_id}/{lead_id}")
 def remove_from_vault(user_id: int, lead_id: int):
     conn = pg_compat.connect("oredial.db")
