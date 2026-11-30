@@ -742,3 +742,14 @@ def get_city_counts():
     exact_total = int((tot_row["count"] if isinstance(tot_row, dict) else tot_row[0]) or 0)
     conn.close()
     return {"city_counts": counts, "total_leads": exact_total}
+
+
+@app.post("/api/admin/reset-all-zones")
+def reset_all_zones():
+    conn = pg_compat.connect("oredial.db")
+    cur = conn.cursor()
+    cur.execute("UPDATE zones SET status = 'pending', updated_at = NULL")
+    total = cur.rowcount
+    conn.commit()
+    conn.close()
+    return {"status": "success", "message": f"All {total} zones reset to pending for full scan!"}
