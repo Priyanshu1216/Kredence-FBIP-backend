@@ -213,6 +213,14 @@ def run_cloud_zomato():
         print(f"\n🌍 Scanning [{city}] -> {zone_slug.upper()} ...")
 
         raw_html = get_zone_html_with_scroll(page_url)
+        if not raw_html or len(raw_html) < 15000 or "restaurants" not in raw_html.lower():
+            city_suffix = "gurgaon" if city.lower() == "gurugram" else ("faridabad" if city.lower() == "haryana" else city.lower().replace(" ", "-"))
+            if city_suffix not in zone_slug and base_url == "ncr":
+                alt_url = f"https://www.zomato.com/{base_url}/{zone_slug}-{city_suffix}-restaurants"
+                print(f"?? Trying fallback Zomato URL: {alt_url}")
+                alt_html = get_zone_html_with_scroll(alt_url)
+                if alt_html and len(alt_html) > len(raw_html or ""):
+                    raw_html = alt_html
         if not raw_html:
             cur.execute("UPDATE zones SET status = 'pending' WHERE id = %s;", (zone_id,))
             conn.commit()
