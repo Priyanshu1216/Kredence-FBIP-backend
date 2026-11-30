@@ -169,6 +169,15 @@ def run_cloud_zomato():
 
     # Reset stuck 'processing' zones older than 45 mins
     cur.execute("UPDATE zones SET status = 'pending' WHERE status = 'processing' AND updated_at < NOW() - INTERVAL '45 minutes';")
+    # ONE_TIME_FULL_RESET_NOV30
+    cur.execute("CREATE TABLE IF NOT EXISTS system_flags (flag_key TEXT PRIMARY KEY, done BOOLEAN DEFAULT TRUE);")
+    cur.execute("SELECT 1 FROM system_flags WHERE flag_key = 'reset_all_435_v2';")
+    if not cur.fetchone():
+        cur.execute("UPDATE zones SET status = 'pending', updated_at = NULL;")
+        cur.execute("INSERT INTO system_flags (flag_key, done) VALUES ('reset_all_435_v2', TRUE);")
+        conn.commit()
+        print("?? ONE-TIME FULL RESET: Saare 435 zones fresh scan ke liye 'pending' set ho gaye!")
+
     # If all pending zones are finished, start a fresh cycle across all cities
     cur.execute("SELECT COUNT(*) FROM zones WHERE status = 'pending';")
     if (cur.fetchone()[0] or 0) == 0:
