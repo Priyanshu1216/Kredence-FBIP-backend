@@ -741,7 +741,7 @@ def get_city_counts():
     tot_row = cursor.fetchone()
     exact_total = int((tot_row["count"] if isinstance(tot_row, dict) else tot_row[0]) or 0)
     conn.close()
-    cursor.execute("SELECT COUNT(*) FROM leads"); _tr = cursor.fetchone(); _et = (_tr["count"] if isinstance(_tr, dict) else _tr[0]) if _tr else 0; return {"exact_total": int(_et), "city_counts": counts, "total_leads": exact_total}
+    return {"exact_total": exact_total, "city_counts": counts, "total_leads": exact_total}
 
 
 @app.post("/api/admin/reset-all-zones")
