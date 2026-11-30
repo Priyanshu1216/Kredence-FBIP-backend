@@ -15,7 +15,7 @@ import os
 import csv
 from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
-from cashfree_service import create_cashfree_order
+from cashfree_service import create_cashfree_order, verify_cashfree_order
 import firebase_admin
 from firebase_admin import credentials, messaging
 
@@ -76,7 +76,8 @@ FOMO_MESSAGES = [
 class OrderRequest(BaseModel): amount: float; customer_phone: str; customer_email: str
 class UnlockRequest(BaseModel): user_id: int; lead_id: int
 class FlagRequest(BaseModel): user_id: int; lead_id: int; reason: str  
-class PaymentSuccessRequest(BaseModel): user_id: int; credits_to_add: int
+class PaymentSuccessRequest(BaseModel):
+    order_id: str = '' user_id: int; credits_to_add: int
 class ResolveFlagRequest(BaseModel): lead_id: int; user_id: int; action: str  
 class SignupInitRequest(BaseModel): identifier: str; password: str
 class OtpVerifyRequest(BaseModel): identifier: str; otp: str
@@ -554,6 +555,10 @@ def create_order(req: OrderRequest):
 
 @app.post("/api/payment-success")
 def payment_success(req: PaymentSuccessRequest):
+    order_id = getattr(req, "order_id", "")
+    is_paid, info = verify_cashfree_order(order_id)
+    if not is_paid:
+        raise HTTPException(status_code=400, detail=f"Payment not verified: {info}")
     conn = pg_compat.connect("oredial.db")
     cursor = conn.cursor()
     new_expiry = (datetime.now() + timedelta(days=90)).strftime('%Y-%m-%d %H:%M:%S')
