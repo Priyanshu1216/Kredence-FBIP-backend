@@ -77,7 +77,7 @@ class OrderRequest(BaseModel): amount: float; customer_phone: str; customer_emai
 class UnlockRequest(BaseModel): user_id: int; lead_id: int
 class FlagRequest(BaseModel): user_id: int; lead_id: int; reason: str  
 class PaymentSuccessRequest(BaseModel):
-    order_id: str = '' user_id: int; credits_to_add: int
+    order_id: str = ''; user_id: int; credits_to_add: int
 class ResolveFlagRequest(BaseModel): lead_id: int; user_id: int; action: str  
 class SignupInitRequest(BaseModel): identifier: str; password: str
 class OtpVerifyRequest(BaseModel): identifier: str; otp: str
