@@ -191,9 +191,6 @@ def run_cloud_zomato():
             FROM zones
             WHERE status = 'pending'
             ORDER BY id ASC
-                CASE WHEN city IN ('Ghaziabad', 'Meerut', 'Gurugram', 'Haryana', 'Noida', 'Greater Noida') THEN 0 ELSE 1 END ASC,
-                leads_found ASC,
-                updated_at ASC NULLS FIRST
             LIMIT %s
             FOR UPDATE SKIP LOCKED
         )

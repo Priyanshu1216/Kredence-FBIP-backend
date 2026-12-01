@@ -2,7 +2,7 @@ name: OreDial Cloud Zomato Scraper
 
 on:
   schedule:
-    - cron: '4,24,44 * * * *'
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 jobs:
