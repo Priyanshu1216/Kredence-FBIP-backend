@@ -179,7 +179,7 @@ def run_cloud_zomato():
         print("?? ONE-TIME FULL RESET: Saare 435 zones fresh scan ke liye 'pending' set ho gaye!")
 
     # If all pending zones are finished, start a fresh cycle across all cities
-    cur.execute("SELECT COUNT(*) FROM zones WHERE status = 'pending';")
+    cur.execute("SELECT COUNT(*) FROM zones WHERE status = 'pending' ORDER BY id ASC;")
     if (cur.fetchone()[0] or 0) == 0:
         cur.execute("UPDATE zones SET status = 'pending';")
     conn.commit()
@@ -189,7 +189,7 @@ def run_cloud_zomato():
         WITH claimed AS (
             SELECT id
             FROM zones
-            WHERE status = 'pending'
+            WHERE status = 'pending' ORDER BY id ASC
             ORDER BY 
                 CASE WHEN city IN ('Ghaziabad', 'Meerut', 'Gurugram', 'Haryana', 'Noida', 'Greater Noida') THEN 0 ELSE 1 END ASC,
                 leads_found ASC,
